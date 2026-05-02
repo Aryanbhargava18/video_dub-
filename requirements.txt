@@ -1,0 +1,5 @@
+# Core pipeline
+
+yt-dlp>=2026.7.4
+
+# faster-whisper: fast transcription via CTranslate2
