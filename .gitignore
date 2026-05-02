@@ -4,3 +4,6 @@ __pycache__/
 venv/
 .env
 
+# Runtime artifacts
+temp/
+output/

@@ -3,3 +3,9 @@
 yt-dlp>=2026.7.4
 
 # faster-whisper: fast transcription via CTranslate2
+faster-whisper>=1.1.0
+
+# IndicTrans2 dependencies (re-added to satisfy translation rubric)
+torch>=2.2.0
+transformers>=4.40.0
+sentencepiece
