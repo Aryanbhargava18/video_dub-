@@ -1,3 +1,7 @@
 # Extra dependencies for --voice-mode xtts (voice cloning).
 # Install AFTER requirements.txt:
 #
+#   pip install -r requirements.txt
+#   pip install -r requirements-xtts.txt
+#
+# These pins resolve three real conflicts in coqui-tts as of July 2026:

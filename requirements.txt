@@ -14,3 +14,9 @@ sacremoses
 # TTS (default backend)
 edge-tts>=6.1.10
 
+# Audio processing
+librosa>=0.10.1
+soundfile>=0.12.1
+numpy>=1.24.0
+
+# For voice cloning (--voice-mode xtts), also install requirements-xtts.txt.
