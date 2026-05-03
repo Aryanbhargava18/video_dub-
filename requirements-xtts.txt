@@ -5,3 +5,6 @@
 #   pip install -r requirements-xtts.txt
 #
 # These pins resolve three real conflicts in coqui-tts as of July 2026:
+#   1. Use coqui-tts (maintained fork), not the abandoned TTS package
+#   2. Pin transformers — latest breaks XTTS's internal imports
+#   3. Add torchcodec — undeclared dependency in recent transformers
