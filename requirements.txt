@@ -9,3 +9,8 @@ faster-whisper>=1.1.0
 torch>=2.2.0
 transformers>=4.40.0
 sentencepiece
+sacremoses
+
+# TTS (default backend)
+edge-tts>=6.1.10
+
