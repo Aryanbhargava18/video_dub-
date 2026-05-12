@@ -8,3 +8,7 @@
 #   1. Use coqui-tts (maintained fork), not the abandoned TTS package
 #   2. Pin transformers — latest breaks XTTS's internal imports
 #   3. Add torchcodec — undeclared dependency in recent transformers
+
+coqui-tts==0.27.5
+transformers==4.57.1
+torchcodec
