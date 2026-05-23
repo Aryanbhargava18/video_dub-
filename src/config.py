@@ -25,3 +25,17 @@ INDIC_LANGUAGES = {
 # --- TTS backends ---
 # "edge" = edge-tts (zero setup, generic voice)
 # "xtts" = Coqui XTTS-v2 (voice cloning, requires requirements-xtts.txt)
+DEFAULT_VOICE_MODE = "edge"
+
+# Dynamic pitch detection selects between these if --voice isn't explicitly passed.
+DEFAULT_TTS_VOICE_FEMALE = "en-US-AriaNeural"
+DEFAULT_TTS_VOICE_MALE = "en-US-GuyNeural"
+PITCH_GENDER_THRESHOLD_HZ = 165.0
+
+# Max concurrent edge-tts network requests. Keeps synthesis fast on
+# long videos without overwhelming the service.
+EDGE_TTS_CONCURRENCY = 10
+
+# XTTS clones from the first N seconds of source audio.
+XTTS_SPEAKER_SAMPLE_SECONDS = 8
+XTTS_MODEL_NAME = "tts_models/multilingual/multi-dataset/xtts_v2"
