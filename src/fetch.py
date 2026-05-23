@@ -37,3 +37,23 @@ def download_video(url: str, job_id: str) -> FetchResult:
     # yt-dlp may adjust extension during merge.
     if not video_out.exists():
         candidates = list(config.TEMP_DIR.glob(f"{job_id}_source.*"))
+        if not candidates:
+            raise FileNotFoundError(
+                f"yt-dlp reported success but no file found for job {job_id}"
+            )
+        video_out = candidates[0]
+
+    audio_out = config.TEMP_DIR / f"{job_id}_audio.wav"
+    _extract_audio(video_out, audio_out)
+
+    duration = float(info.get("duration", 0))
+    title = info.get("title", "unknown")
+    print(f"[fetch] Done — '{title}' ({duration / 60:.1f} min)")
+
+    return FetchResult(
+        video_path=video_out,
+        audio_path=audio_out,
+        title=title,
+        duration_seconds=duration,
+    )
+
