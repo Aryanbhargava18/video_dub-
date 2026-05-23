@@ -39,3 +39,17 @@ EDGE_TTS_CONCURRENCY = 10
 # XTTS clones from the first N seconds of source audio.
 XTTS_SPEAKER_SAMPLE_SECONDS = 8
 XTTS_MODEL_NAME = "tts_models/multilingual/multi-dataset/xtts_v2"
+
+# --- Time-stretching bounds ---
+# Clamp stretch ratio to keep TTS sounding natural.
+MAX_STRETCH_RATIO = 1.35
+MIN_STRETCH_RATIO = 0.70
+
+# Segments shorter than this (seconds) skip time-stretching entirely —
+# librosa.effects.time_stretch can fail on very short audio.
+MIN_SEGMENT_DURATION = 0.3
+
+# --- ffmpeg ---
+# -c:v copy: never re-encode video, only swap the audio track.
+FFMPEG_AUDIO_CODEC = "aac"
+FFMPEG_AUDIO_BITRATE = "192k"
