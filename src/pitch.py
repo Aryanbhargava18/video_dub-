@@ -29,3 +29,19 @@ def extract_sample_and_detect_gender(audio_path: Path, job_id: str) -> str:
 
         # Ensure mono for pitch detection
         if len(sample.shape) > 1:
+            sample = sample.mean(axis=1)
+            
+        if len(sample) == 0:
+            return "female"  # Fallback
+
+        # Use librosa.yin for fast fundamental frequency (f0) estimation
+        f0 = librosa.yin(
+            sample, 
+            fmin=librosa.note_to_hz('C2'),  # ~65 Hz (deep male)
+            fmax=librosa.note_to_hz('C6'),  # ~1046 Hz (high soprano)
+            sr=sr
+        )
+        
+        # Filter out unvoiced frames (yin returns fmax for unvoiced)
+        voiced_f0 = f0[f0 < librosa.note_to_hz('C6')]
+
