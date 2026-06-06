@@ -100,3 +100,54 @@ def transcribe_and_translate(
           f"(probability: {info.language_probability:.0%})")
 
     # Routing logic
+    is_indic = source_lang in config.INDIC_LANGUAGES
+    
+    # We need to re-run transcribe if we want task="translate" for non-Indic,
+    # because the generator above already started with the default task ("transcribe").
+    # Alternatively, we just iterate the generator. If it's non-Indic, we can just 
+    # restart it with task="translate".
+    
+    if not is_indic:
+        print("[transcribe] Non-Indic language detected. Using Whisper for translation.")
+        whisper_segments, info = model.transcribe(
+            str(audio_path),
+            task="translate",
+            condition_on_previous_text=False,
+            vad_filter=True,
+        )
+        
+        segments = []
+        full_text_parts = []
+        for seg in whisper_segments:
+            text = seg.text.strip()
+            if not text:
+                continue
+            segments.append(Segment(start=seg.start, end=seg.end, text=text))
+            full_text_parts.append(text)
+            
+            if len(segments) % 50 == 0:
+                print(f"\r[transcribe] {len(segments)} segments processed...", end="", flush=True)
+                
+    else:
+        print("[transcribe] Indic language detected. Routing to IndicTrans2 for translation.")
+        # The whisper_segments generator is already running in "transcribe" mode (native text).
+        raw_segments = []
+        for seg in whisper_segments:
+            text = seg.text.strip()
+            if text:
+                raw_segments.append(seg)
+            if len(raw_segments) % 50 == 0:
+                print(f"\r[transcribe] Whisper extracted {len(raw_segments)} native segments...", end="", flush=True)
+                
+        if raw_segments:
+            print(f"[transcribe] Transcribed {len(raw_segments)} segments in {source_lang}. Translating...")
+            it_model, it_tokenizer = _get_indictrans_model_and_tokenizer()
+            
+            segments = []
+            full_text_parts = []
+            
+            # Batch translate the segments
+            native_texts = [s.text for s in raw_segments]
+            
+            import torch
+            if torch.cuda.is_available():
