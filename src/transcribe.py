@@ -49,3 +49,54 @@ def _get_indictrans_model_and_tokenizer():
         print("[transcribe] Loading IndicTrans2 model (~5GB, one-time download)...")
         import torch
         from transformers import AutoModelForSeq2SeqLM, AutoTokenizer
+        
+        tokenizer = AutoTokenizer.from_pretrained(
+            config.INDICTRANS2_MODEL_NAME, trust_remote_code=True
+        )
+        model = AutoModelForSeq2SeqLM.from_pretrained(
+            config.INDICTRANS2_MODEL_NAME, trust_remote_code=True
+        )
+        
+        if torch.cuda.is_available():
+            model = model.half().cuda()
+        elif hasattr(torch.backends, "mps") and torch.backends.mps.is_available():
+            model = model.half().to("mps")
+            
+        _indictrans_cache["tokenizer"] = tokenizer
+        _indictrans_cache["model"] = model
+
+    return _indictrans_cache["model"], _indictrans_cache["tokenizer"]
+
+
+def transcribe_and_translate(
+    audio_path: Path, model_size: str = config.WHISPER_MODEL_SIZE
+) -> TranscriptResult:
+    """Run Whisper. If Indic language, translate via IndicTrans2. Else Whisper translate."""
+    model = _get_whisper(model_size)
+
+    # First, detect language on the first chunk to decide the routing path.
+    # We do a fast detection pass to set the task parameter appropriately.
+    # If we forced task="translate" on Hindi, we'd get the literal translation.
+    # Instead we want task="transcribe" for Indic, so we get the native Hindi text.
+    print(f"[transcribe] Detecting language for {audio_path.name}...")
+    import librosa
+    audio_data, _ = librosa.load(str(audio_path), sr=16000, duration=30.0)
+    
+    import numpy as np
+    from faster_whisper.feature_extractor import FeatureExtractor
+    
+    # We just run a normal transcribe pass without setting task strictly yet,
+    # and let faster-whisper give us the language info.
+    # Actually, faster-whisper transcribe() does language detection first.
+    
+    whisper_segments, info = model.transcribe(
+        str(audio_path),
+        condition_on_previous_text=False,
+        vad_filter=True,
+    )
+    
+    source_lang = info.language
+    print(f"[transcribe] Detected source language: {source_lang} "
+          f"(probability: {info.language_probability:.0%})")
+
+    # Routing logic

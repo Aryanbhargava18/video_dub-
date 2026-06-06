@@ -45,3 +45,19 @@ def extract_sample_and_detect_gender(audio_path: Path, job_id: str) -> str:
         # Filter out unvoiced frames (yin returns fmax for unvoiced)
         voiced_f0 = f0[f0 < librosa.note_to_hz('C6')]
 
+        if len(voiced_f0) == 0:
+            print("[pitch] Could not confidently estimate pitch, defaulting to female.")
+            return "female"
+
+        median_pitch = np.median(voiced_f0)
+        
+        if median_pitch < config.PITCH_GENDER_THRESHOLD_HZ:
+            print(f"[pitch] Estimated {median_pitch:.1f}Hz -> Male voice selected.")
+            return "male"
+        else:
+            print(f"[pitch] Estimated {median_pitch:.1f}Hz -> Female voice selected.")
+            return "female"
+            
+    except Exception as e:
+        print(f"[pitch] WARNING: Pitch detection failed ({e}), defaulting to female.")
+        return "female"
