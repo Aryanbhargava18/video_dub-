@@ -139,3 +139,73 @@ def _synthesize_all_edge(
                             await comm.save(str(mp3_path))
                             break
                         except Exception:
+                            if attempt == _MAX_RETRIES - 1:
+                                raise
+                            await asyncio.sleep(0.5 * (attempt + 1))
+                return mp3_path
+            except Exception as e:
+                print(f"\n[synthesize] WARNING: Segment {i} failed "
+                      f"after {_MAX_RETRIES} attempts ({e})")
+                mp3_path.unlink(missing_ok=True)
+                return None
+            finally:
+                completed += 1
+                if completed % 10 == 0 or completed == total:
+                    pct = completed / total * 100
+                    print(f"\r[synthesize] {completed}/{total} ({pct:.0f}%) "
+                          f"[edge, {config.EDGE_TTS_CONCURRENCY}x concurrent]",
+                          end="", flush=True)
+
+        tasks = [_download_one(i, seg) for i, seg in enumerate(segments)]
+        results = await asyncio.gather(*tasks)
+        print()
+        return results
+
+    # Phase 1: download all MP3s concurrently (I/O-bound).
+    mp3_paths = asyncio.run(_download_all())
+
+    # Phase 2: convert MP3 → WAV sequentially (fast per file, avoids ProcessPool overhead).
+    wav_paths: list[Path | None] = []
+    for i, mp3_path in enumerate(mp3_paths):
+        if mp3_path is None:
+            wav_paths.append(None)
+            continue
+        wav_path = seg_dir / f"seg_{i:05d}_raw.wav"
+        try:
+            audio, sr = librosa.load(str(mp3_path), sr=None)
+            sf.write(str(wav_path), audio, sr)
+            mp3_path.unlink(missing_ok=True)
+            wav_paths.append(wav_path)
+        except Exception as e:
+            print(f"\n[synthesize] WARNING: MP3 conversion failed for segment {i} ({e})")
+            mp3_path.unlink(missing_ok=True)
+            wav_paths.append(None)
+
+    return wav_paths
+
+
+# --- Backend: XTTS voice cloning (sequential, GPU-bound) ---
+
+_xtts_model_cache = {}
+
+
+def _synthesize_all_xtts(
+    segments: list[Segment], seg_dir: Path,
+    source_audio_path: Path, job_id: str
+) -> list[Path | None]:
+    """Synthesize all segments with XTTS voice cloning."""
+    try:
+        from TTS.api import TTS
+    except ImportError as e:
+        raise ImportError(
+            "voice_mode='xtts' requires coqui-tts. Install with:\n"
+            "  pip install -r requirements-xtts.txt"
+        ) from e
+
+    speaker_sample_path = _extract_speaker_sample(source_audio_path, job_id)
+
+    if "model" not in _xtts_model_cache:
+        print("[synthesize] Loading XTTS-v2 model (~2GB, one-time download)...")
+        _xtts_model_cache["model"] = TTS(config.XTTS_MODEL_NAME)
+
+    model = _xtts_model_cache["model"]
