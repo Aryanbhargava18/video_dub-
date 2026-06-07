@@ -68,3 +68,74 @@ def synthesize_segments(
     with ProcessPoolExecutor() as executor:
         futures = []
         for i, seg in enumerate(segments):
+            target_duration = seg.end - seg.start
+            raw_path = raw_paths[i]
+            fitted_path = seg_dir / f"seg_{i:05d}_fitted.wav"
+            
+            if raw_path is None:
+                # Synthesis failed for this segment — insert silence directly.
+                _write_silence(fitted_path, target_duration)
+                futures.append((seg, fitted_path, 1.0))
+            else:
+                f = executor.submit(
+                    _fit_to_duration, raw_path, fitted_path, target_duration
+                )
+                futures.append((seg, fitted_path, f))
+
+        for seg, fitted_path, f in futures:
+            if isinstance(f, float):
+                stretch_ratio = f
+            else:
+                try:
+                    stretch_ratio = f.result()
+                except Exception as e:
+                    print(f"\n[synthesize] WARNING: Time-stretch failed for segment ({e})")
+                    target_duration = seg.end - seg.start
+                    _write_silence(fitted_path, target_duration)
+                    stretch_ratio = 1.0
+
+            if abs(stretch_ratio - 1.0) >= 0.02:
+                stretched_count += 1
+
+            results.append(SynthesizedSegment(
+                start=seg.start, end=seg.end,
+                audio_path=fitted_path, stretch_ratio=stretch_ratio,
+            ))
+
+    failed = sum(1 for p in raw_paths if p is None)
+    print(f"[synthesize] Time-fitted {total} segments "
+          f"({stretched_count} stretched, {failed} failed)")
+    return results
+
+
+# --- Backend: edge-tts (concurrent with retry) ---
+
+_MAX_RETRIES = 3
+
+
+def _synthesize_all_edge(
+    segments: list[Segment], seg_dir: Path, voice: str
+) -> list[Path | None]:
+    """Download all TTS as MP3 concurrently, then convert to WAV.
+
+    Two-phase approach: async downloads don't block on CPU-bound
+    librosa conversions, and vice versa."""
+
+    async def _download_all() -> list[Path | None]:
+        sem = asyncio.Semaphore(config.EDGE_TTS_CONCURRENCY)
+        completed = 0
+        total = len(segments)
+
+        async def _download_one(i: int, seg: Segment) -> Path | None:
+            nonlocal completed
+            mp3_path = seg_dir / f"seg_{i:05d}_raw.mp3"
+            try:
+                async with sem:
+                    # Retry on transient network failures — at 500+ segments,
+                    # even a 1% failure rate means 5 silent gaps without this.
+                    for attempt in range(_MAX_RETRIES):
+                        try:
+                            comm = edge_tts.Communicate(seg.text, voice)
+                            await comm.save(str(mp3_path))
+                            break
+                        except Exception:

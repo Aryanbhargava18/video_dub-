@@ -151,3 +151,55 @@ def transcribe_and_translate(
             
             import torch
             if torch.cuda.is_available():
+                device = "cuda"
+            elif hasattr(torch.backends, "mps") and torch.backends.mps.is_available():
+                device = "mps"
+            else:
+                device = "cpu"
+            
+            # IndicTrans2 typically uses a specific prompt format or just the text.
+            # For ai4bharat/indictrans2-indic-en-1B, we encode directly.
+            # We process in small batches to avoid OOM.
+            batch_size = 16
+            
+            for i in range(0, len(native_texts), batch_size):
+                batch = native_texts[i : i + batch_size]
+                
+                inputs = it_tokenizer(
+                    batch, truncation=True, padding="longest", return_tensors="pt"
+                ).to(device)
+                
+                with torch.no_grad():
+                    generated_tokens = it_model.generate(
+                        **inputs,
+                        use_cache=True,
+                        min_length=0,
+                        max_length=256,
+                        num_beams=5,
+                    )
+                
+                decoded_preds = it_tokenizer.batch_decode(
+                    generated_tokens, skip_special_tokens=True
+                )
+                
+                for j, translated_text in enumerate(decoded_preds):
+                    orig_seg = raw_segments[i + j]
+                    segments.append(Segment(start=orig_seg.start, end=orig_seg.end, text=translated_text.strip()))
+                    full_text_parts.append(translated_text.strip())
+                    
+                print(f"\r[transcribe] Translated {min(i + batch_size, len(native_texts))}/{len(native_texts)} segments...", end="", flush=True)
+        else:
+            segments = []
+            full_text_parts = []
+
+    print()
+    if segments:
+        print(f"[transcribe] {len(segments)} English segments extracted")
+    else:
+        print("[transcribe] WARNING: No speech segments detected in audio")
+
+    return TranscriptResult(
+        segments=segments,
+        detected_source_language=source_lang,
+        full_text=" ".join(full_text_parts),
+    )
