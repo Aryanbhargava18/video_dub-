@@ -209,3 +209,74 @@ def _synthesize_all_xtts(
         _xtts_model_cache["model"] = TTS(config.XTTS_MODEL_NAME)
 
     model = _xtts_model_cache["model"]
+    results = []
+    total = len(segments)
+
+    for i, seg in enumerate(segments):
+        raw_path = seg_dir / f"seg_{i:05d}_raw.wav"
+        try:
+            model.tts_to_file(
+                text=seg.text,
+                speaker_wav=str(speaker_sample_path),
+                language="en",
+                file_path=str(raw_path),
+            )
+            results.append(raw_path)
+        except Exception as e:
+            print(f"\n[synthesize] WARNING: Segment {i} failed ({e})")
+            results.append(None)
+
+        if (i + 1) % 10 == 0 or i == total - 1:
+            pct = (i + 1) / total * 100
+            print(f"\r[synthesize] {i + 1}/{total} ({pct:.0f}%) [xtts]",
+                  end="", flush=True)
+
+    print()
+    return results
+
+
+def _extract_speaker_sample(source_audio_path: Path, job_id: str) -> Path:
+    """Extract first N seconds of source audio as XTTS voice reference."""
+    sample_path = config.TEMP_DIR / f"{job_id}_speaker_sample.wav"
+    audio, sr = sf.read(str(source_audio_path))
+    n_samples = int(config.XTTS_SPEAKER_SAMPLE_SECONDS * sr)
+    sf.write(str(sample_path), audio[:n_samples], sr)
+    return sample_path
+
+
+# --- Shared utilities ---
+
+def _write_silence(out_path: Path, duration: float, sr: int = 24000) -> None:
+    """Write a silent WAV — fallback for failed segments."""
+    samples = np.zeros(int(duration * sr), dtype=np.float32)
+    sf.write(str(out_path), samples, sr)
+
+
+def _fit_to_duration(raw_path: Path, out_path: Path, target_seconds: float) -> float:
+    """Time-stretch TTS audio to fit the original segment's duration, clamped
+    to config.MIN/MAX_STRETCH_RATIO to keep it sounding natural.
+    Note: Runs in a worker process, must be globally picklable."""
+    audio, sr = librosa.load(str(raw_path), sr=None)
+    current_duration = len(audio) / sr
+
+    if current_duration <= 0 or target_seconds <= 0:
+        sf.write(str(out_path), audio, sr)
+        return 1.0
+
+    # Skip time-stretching on very short segments — librosa can fail.
+    if current_duration < config.MIN_SEGMENT_DURATION:
+        sf.write(str(out_path), audio, sr)
+        return 1.0
+
+    raw_ratio = current_duration / target_seconds
+    clamped_ratio = float(
+        np.clip(raw_ratio, config.MIN_STRETCH_RATIO, config.MAX_STRETCH_RATIO)
+    )
+
+    if abs(clamped_ratio - 1.0) < 0.02:
+        sf.write(str(out_path), audio, sr)
+        return 1.0
+
+    stretched = librosa.effects.time_stretch(audio, rate=clamped_ratio)
+    sf.write(str(out_path), stretched, sr)
+    return clamped_ratio

@@ -18,3 +18,24 @@ from .synthesize import SynthesizedSegment
 
 def build_dubbed_audio_track(
     segments: list[SynthesizedSegment],
+    total_duration: float,
+    job_id: str,
+    sample_rate: int = 24000,
+) -> Path:
+    """Lay all segments onto a single silent timeline at their original timestamps."""
+    print("[remix] Building full-length dubbed audio track...")
+
+    total_samples = int(total_duration * sample_rate) + sample_rate
+    timeline = np.zeros(total_samples, dtype=np.float32)
+
+    for seg in segments:
+        audio, sr = sf.read(str(seg.audio_path), dtype="float32")
+        if sr != sample_rate:
+            import librosa
+            audio = librosa.resample(audio, orig_sr=sr, target_sr=sample_rate)
+
+        start_sample = int(seg.start * sample_rate)
+        end_sample = start_sample + len(audio)
+
+        if end_sample > len(timeline):
+            audio = audio[: len(timeline) - start_sample]
