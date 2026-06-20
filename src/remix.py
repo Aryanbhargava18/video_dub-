@@ -39,3 +39,24 @@ def build_dubbed_audio_track(
 
         if end_sample > len(timeline):
             audio = audio[: len(timeline) - start_sample]
+            end_sample = len(timeline)
+
+        # Overlap-add: if adjacent segments slightly overlap after stretching,
+        # summing avoids abrupt cuts.
+        timeline[start_sample:end_sample] += audio[: end_sample - start_sample]
+
+    # Normalize to prevent clipping.
+    peak = np.abs(timeline).max()
+    if peak > 1.0:
+        timeline = timeline / peak
+
+    out_path = config.TEMP_DIR / f"{job_id}_dubbed_track.wav"
+    sf.write(str(out_path), timeline, sample_rate)
+    print(f"[remix] Dubbed audio track: {out_path.name}")
+    return out_path
+
+
+def swap_audio_into_video(
+    original_video: Path,
+    dubbed_audio: Path,
+    output_path: Path,
