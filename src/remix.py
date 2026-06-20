@@ -60,3 +60,24 @@ def swap_audio_into_video(
     original_video: Path,
     dubbed_audio: Path,
     output_path: Path,
+) -> None:
+    """Replace video's audio track. -c:v copy = no video re-encoding."""
+    print(f"[remix] Muxing -> {output_path.name}")
+
+    cmd = [
+        "ffmpeg", "-y",
+        "-i", str(original_video),
+        "-i", str(dubbed_audio),
+        "-map", "0:v:0",
+        "-map", "1:a:0",
+        "-c:v", "copy",
+        "-c:a", config.FFMPEG_AUDIO_CODEC,
+        "-b:a", config.FFMPEG_AUDIO_BITRATE,
+        "-shortest",
+        str(output_path),
+    ]
+    result = subprocess.run(cmd, capture_output=True, text=True)
+    if result.returncode != 0:
+        raise RuntimeError(f"ffmpeg mux failed:\n{result.stderr}")
+
+    print(f"[remix] Saved: {output_path}")
