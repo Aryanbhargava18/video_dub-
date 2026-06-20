@@ -81,3 +81,45 @@ def run_pipeline(url: str, whisper_model: str, voice_mode: str, voice: str | Non
 
     # Write run report and clean up
     _write_run_report(
+        job_id, url, fetched, transcript, synthesized,
+        voice_mode, total_time, output_path, voice
+    )
+    _cleanup_temp(job_id)
+
+    print(f"{'=' * 60}")
+    print(f"Done in {total_time / 60:.1f} min")
+    print(f"Output: {output_path}")
+    print(f"{'=' * 60}")
+
+    return output_path
+
+
+def _write_run_report(
+    job_id, url, fetched, transcript, synthesized,
+    voice_mode, total_time, output_path, voice
+):
+    """Write a human-readable run report alongside the output."""
+    stretched = sum(1 for s in synthesized if abs(s.stretch_ratio - 1.0) >= 0.02)
+    report_path = config.OUTPUT_DIR / f"{job_id}_report.txt"
+    with open(report_path, "w") as f:
+        f.write(f"Job ID:           {job_id}\n")
+        f.write(f"Source URL:       {url}\n")
+        f.write(f"Title:            {fetched.title}\n")
+        f.write(f"Duration:         {fetched.duration_seconds / 60:.1f} min\n")
+        f.write(f"Source language:   {transcript.detected_source_language}\n")
+        f.write(f"Voice mode:       {voice_mode} ({voice})\n")
+        f.write(f"Segments:         {len(transcript.segments)}\n")
+        f.write(f"Time-stretched:   {stretched}/{len(synthesized)}\n")
+        f.write(f"Processing time:  {total_time / 60:.1f} min\n")
+        f.write(f"Output:           {output_path}\n")
+    print(f"[report] {report_path.name}")
+
+
+def _cleanup_temp(job_id: str):
+    """Remove intermediate files for this job to reclaim disk space."""
+    removed = 0
+    for path in config.TEMP_DIR.iterdir():
+        if path.name.startswith(job_id):
+            if path.is_dir():
+                shutil.rmtree(path)
+            else:
