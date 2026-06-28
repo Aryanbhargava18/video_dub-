@@ -76,3 +76,42 @@ matches the speaker without the overhead of full XTTS cloning.
 Whisper returns timestamped segments — `(start, end, text)`. These timestamps
 are carried unchanged through synthesis and remix. This is what keeps dubbed
 speech aligned to the speaker's lips. Flattening segments into a single text
+blob (a common shortcut) loses timing information and causes drift on long
+videos.
+
+### 4. faster-whisper over openai-whisper
+
+Same Whisper models, same accuracy, ~4x faster inference via CTranslate2 with
+int8 quantization on CPU. Auto-detects GPU when available.
+
+### 5. Concurrent I/O + Multiprocessed CPU
+
+A 2-hour video has 500+ segments. Processing this sequentially takes ~30
+minutes just for TTS. This pipeline uses `asyncio.gather` (10x concurrency)
+for network I/O to download TTS audio, and Python's `ProcessPoolExecutor` to
+parallelize the heavy `librosa.effects.time_stretch` calculations across all
+available CPU cores. This drives synthesis time down to under 3 minutes.
+
+### 6. Per-segment time-fitting prevents audio drift
+
+English translations run 10-20% longer or shorter per sentence than the source.
+Each segment's TTS audio is time-stretched (pitch-preserving, via librosa) to
+fit its original `[start, end]` window, clamped to a natural-sounding range
+(`0.70x`–`1.35x`). This prevents the compounding drift that makes unfitted
+dubs go out of sync.
+
+### 7. Per-segment error recovery
+
+Individual TTS failures insert silence rather than crashing the pipeline.
+Critical for long videos where one problematic segment shouldn't waste an
+hour of processing.
+
+## Voice Modes
+
+| Mode | Backend | Voice Match | Setup |
+|------|---------|-------------|-------|
+| `edge` (default) | Microsoft edge-tts | Auto-detects Male/Female via Pitch | Zero extra setup |
+| `xtts` | Coqui XTTS-v2 | Clones original speaker | `requirements-xtts.txt` |
+
+### XTTS Setup Notes
+
