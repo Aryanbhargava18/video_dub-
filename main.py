@@ -123,3 +123,45 @@ def _cleanup_temp(job_id: str):
             if path.is_dir():
                 shutil.rmtree(path)
             else:
+                path.unlink()
+            removed += 1
+    if removed:
+        print(f"[cleanup] Removed {removed} temp files for job {job_id}")
+
+
+def main():
+    parser = argparse.ArgumentParser(
+        description="Dub a YouTube video into English."
+    )
+    parser.add_argument("url", help="YouTube video URL")
+    parser.add_argument(
+        "--whisper-model",
+        default=config.WHISPER_MODEL_SIZE,
+        choices=["tiny", "base", "small", "medium", "large-v3"],
+        help=f"Whisper model size (default: {config.WHISPER_MODEL_SIZE})",
+    )
+    parser.add_argument(
+        "--voice-mode",
+        default=config.DEFAULT_VOICE_MODE,
+        choices=["edge", "xtts"],
+        help=f"TTS backend (default: {config.DEFAULT_VOICE_MODE})",
+    )
+    parser.add_argument(
+        "--voice",
+        default=None,
+        help="edge-tts voice name (default: auto-selected by pitch detection)",
+    )
+    args = parser.parse_args()
+
+    try:
+        run_pipeline(args.url, args.whisper_model, args.voice_mode, args.voice)
+    except KeyboardInterrupt:
+        print("\n[interrupted] Pipeline cancelled by user.")
+        sys.exit(130)
+    except Exception as e:
+        print(f"\n[error] Pipeline failed: {e}", file=sys.stderr)
+        sys.exit(1)
+
+
+if __name__ == "__main__":
+    main()
