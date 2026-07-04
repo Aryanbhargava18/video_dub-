@@ -115,3 +115,43 @@ hour of processing.
 
 ### XTTS Setup Notes
 
+`pip install coqui-tts` alone will likely not work as of July 2026:
+
+1. Use `coqui-tts` (maintained fork), not the abandoned `TTS` package
+2. Pin `transformers==4.57.1` — latest versions break XTTS's internal imports
+3. Install `torchcodec` — undeclared dependency in recent transformers
+
+The exact pins in `requirements-xtts.txt` resolve all three issues.
+
+## CLI Options
+
+| Flag | Default | Description |
+|------|---------|-------------|
+| `url` | *(required)* | YouTube video URL |
+| `--whisper-model` | `small` | `tiny/base/small/medium/large-v3` |
+| `--voice-mode` | `edge` | `edge` (generic) or `xtts` (voice cloning) |
+| `--voice` | *auto* | edge-tts voice name (auto-selected by pitch detection) |
+
+## Output
+
+Each run produces:
+- **Dubbed video** — `output/<title>_dubbed_<job_id>.mp4`
+- **Run report** — `output/<job_id>_report.txt` (language, segments, timing stats)
+
+Intermediate temp files are automatically cleaned up after each run.
+
+## Known Limitations
+
+- **Clamped stretch, not perfect sync**: If a translation is much longer than
+  the source phrase, stretch is clamped rather than forced — one segment may
+  drift slightly rather than sound robotic.
+- **Pitch speaker sample**: Uses the first 8 seconds of audio; assumes the main
+  speaker is talking in that window (holds for most single-speaker content).
+- **No background music preservation**: The original audio track is fully
+  replaced.
+
+## Optional: Multi-Speaker Support
+
+Not implemented. Architecture path if pursued: `pyannote.audio` for speaker
+diarization → per-speaker XTTS voice cloning → segment-level voice selection
+instead of one global voice.
